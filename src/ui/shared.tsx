@@ -1,33 +1,39 @@
 import type { Dispatch, ReactNode } from 'react';
 import type { DishMatch } from '../domain/search';
-import type { OpenStatus } from '../domain/hours';
+import { timeAt, type OpenStatus } from '../domain/hours';
 import type { Action, AppState } from '../domain/state';
 import { DIETS, type Diet, type Restaurant } from '../domain/types';
+import type { RestaurantData } from './useRestaurants';
 import { money, statusText } from './format';
 
 export interface ScreenProps {
   state: AppState;
   dispatch: Dispatch<Action>;
   now: Date;
+  data: RestaurantData;
   askToBlock: (r: { id: string; name: string }) => void;
 }
 
 /** The labels a dish carries. "Vegetarian" is left out when "Vegan" already says it. */
-export function Stickers({ diets }: { diets: Diet[] }) {
-  const shown = (Object.keys(DIETS) as Diet[]).filter((d) => diets.includes(d) && !(d === 'vegetarian' && diets.includes('vegan')));
-  if (!shown.length) return null;
+export function Stickers({ diets, likely = [], wanted }: { diets: Diet[]; likely?: Diet[]; wanted: Diet[] }) {
+  const pick = (from: Diet[]) => (Object.keys(DIETS) as Diet[]).filter((d) => from.includes(d) && !(d === 'vegetarian' && from.includes('vegan')));
+  const shown = pick(diets);
+  const guesses = pick(likely).filter((d) => !(d === 'vegetarian' && diets.includes('vegan')));
+  if (!shown.length && !guesses.length) return null;
   return (
     <ul className="stickers" aria-label="Diet labels">
       {shown.map((d) => (
-        <li key={d} className="sticker" data-diet={d}>{DIETS[d]}</li>
+        <li key={d} className="sticker" data-wanted={wanted.includes(d) || (d === 'vegan' && wanted.includes('vegetarian'))}>{DIETS[d]}</li>
       ))}
+      {guesses.map((d) => <li key={d} className="sticker guess">Probably {DIETS[d].toLowerCase()}</li>)}
     </ul>
   );
 }
 
-export function Status({ status, now }: { status: OpenStatus; now: Date }) {
+export function Status({ restaurant, status, now: here }: { restaurant: Restaurant; status: OpenStatus; now: Date }) {
+  const now = timeAt(restaurant, here);
   const soon = status.closesAt && +status.closesAt - +now < 45 * 60_000;
-  return <span className="status" data-state={status.open ? (soon ? 'soon' : 'open') : 'closed'}>{statusText(status, now)}</span>;
+  return <span className="status" data-state={status.unknown ? 'unknown' : status.open ? (soon ? 'soon' : 'open') : 'closed'}>{statusText(status, now)}</span>;
 }
 
 export function Stepper({ label, quantity, onChange }: { label: string; quantity: number; onChange: (quantity: number) => void }) {
@@ -57,9 +63,9 @@ export function DishRow({ restaurant, dish, from, state, dispatch }: { restauran
           <div className="choice" key={v.id}>
             <div>
               {v.label && <p className="choice-name">{v.label}</p>}
-              <Stickers diets={v.diets} />
+              <Stickers diets={v.diets} likely={v.likely} wanted={state.filters.diets} />
             </div>
-            <span className="price">{money(v.price)}</span>
+            <span className="price">{v.price === null ? <span className="no-price">No price listed</span> : money(v.price, restaurant.currency)}</span>
             {quantity ? (
               <Stepper label={label} quantity={quantity} onChange={(q) => dispatch({ type: 'quantity', ...line, quantity: q })} />
             ) : (

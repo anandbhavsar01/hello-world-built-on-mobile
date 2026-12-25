@@ -11,7 +11,7 @@ export interface OrderLine {
   name: string;
   choice: string;
   quantity: number;
-  price: number;
+  price: number | null;
 }
 
 export interface SavedOrder {
@@ -21,6 +21,7 @@ export interface SavedOrder {
   method: Method;
   lines: OrderLine[];
   total: number;
+  currency?: string;
   /** ISO timestamps. */
   savedAt: string;
   readyAt?: string;
@@ -30,6 +31,7 @@ export interface SavedOrder {
 export interface Block {
   reason: string;
   at: string;
+  name?: string;
 }
 
 export interface AppState {
@@ -41,7 +43,7 @@ export interface AppState {
 }
 
 export const initialState: AppState = {
-  filters: { query: '', diets: [], kitchen: 'any', openNow: true, method: 'any', sort: 'nearest', view: 'dishes', course: 'all' },
+  filters: { query: '', diets: [], includeLikely: false, kitchen: 'any', openNow: true, method: 'any', sort: 'nearest', view: 'dishes', course: 'all' },
   carts: {},
   orders: [],
   blocked: {},
@@ -97,7 +99,12 @@ export function priceCart(restaurant: Restaurant, cart: CartLine[]) {
     const variant = item?.variants.find((v) => v.id === line.variantId);
     return item && variant ? [{ ...line, item, variant }] : [];
   });
-  return { lines, subtotal: lines.reduce((sum, l) => sum + l.variant.price * l.quantity, 0) };
+  return {
+    lines,
+    subtotal: lines.reduce((sum, l) => sum + (l.variant.price ?? 0) * l.quantity, 0),
+    /** Some dishes have no listed price, so the subtotal is too low. */
+    incomplete: lines.some((l) => l.variant.price === null),
+  };
 }
 
 export function orderText(restaurant: Restaurant, cart: CartLine[]): string {

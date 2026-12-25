@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { restaurants } from '../data/restaurants';
 import { loadState, reduce, storeState } from '../domain/state';
 import { BlockDialog, Blocked } from './Blocked';
 import { Find } from './Find';
 import { Orders } from './Orders';
 import { PlaceScreen } from './PlaceScreen';
 import type { ScreenProps } from './shared';
+import { useRestaurants } from './useRestaurants';
 
 function useHash(): string {
   const [hash, setHash] = useState(() => location.hash.slice(1));
@@ -55,6 +55,7 @@ export function App() {
   const [toast, setToast] = useState<{ id: string; name: string }>();
   const view = useHash();
   const now = useNow();
+  const data = useRestaurants();
   useScroll(view);
 
   useEffect(() => storeState(state), [state]);
@@ -64,8 +65,8 @@ export function App() {
     return () => clearTimeout(timer);
   }, [toast]);
 
-  const props: ScreenProps = { state, dispatch, now, askToBlock: setBlocking };
-  const place = view.startsWith('place-') ? restaurants.find((r) => `place-${r.id}` === view) : undefined;
+  const props: ScreenProps = { state, dispatch, now, data, askToBlock: setBlocking };
+  const place = view.startsWith('place-') ? data.restaurants.find((r) => `place-${r.id}` === view) : undefined;
   const inOrder = Object.entries(state.carts)
     .filter(([id]) => !(id in state.blocked))
     .reduce((n, [, lines]) => n + lines.reduce((m, l) => m + l.quantity, 0), 0);
@@ -89,7 +90,7 @@ export function App() {
           name={blocking.name}
           onClose={() => setBlocking(undefined)}
           onBlock={(reason) => {
-            dispatch({ type: 'block', restaurantId: blocking.id, block: { reason, at: new Date().toISOString() } });
+            dispatch({ type: 'block', restaurantId: blocking.id, block: { reason, name: blocking.name, at: new Date().toISOString() } });
             setToast(blocking);
             setBlocking(undefined);
           }}

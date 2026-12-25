@@ -1,7 +1,10 @@
 import type { OpenStatus } from '../domain/hours';
 
-export const money = (cents: number) =>
-  (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+export const money = (hundredths: number, currency = 'USD') =>
+  (hundredths / 100).toLocaleString('en-US', { style: 'currency', currency });
+
+/** Phone links may only hold digits and a leading plus. */
+export const phoneLink = (phone: string) => `tel:${phone.replace(/(?!^\+)\D/g, '')}`;
 
 export const time = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
@@ -11,5 +14,6 @@ export function dayAndTime(d: Date, now: Date): string {
 
 export function statusText(status: OpenStatus, now: Date): string {
   if (status.open) return status.closesAt ? `Open until ${time(status.closesAt)}` : 'Open 24 hours';
+  if (status.unknown) return 'Hours not listed';
   return status.opensAt ? `Closed, opens ${dayAndTime(status.opensAt, now)}` : 'Closed';
 }

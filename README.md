@@ -13,27 +13,60 @@ build an order from as many places as you like. Built for phones first.
 - **Orders:** pickup, restaurant delivery, or DoorDash, Uber Eats and Grubhub.
 - **Blocklist:** blocked restaurants stay out of every search until unblocked.
 
+- **Real restaurants:** Google finds them near you, and AI reads their menus from
+  websites, PDFs, photos or data feeds. Launched in the SF Bay Area and New York
+  City; regions are listed in `src/domain/regions.ts`.
+
 ## Run it
 
 ```sh
 npm install
-npm run dev      # add -- --host to open it from a phone on the same network
+cp .env.example .env    # add your Google key
+ant auth login          # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+npm start               # builds, then serves http://localhost:8787
 npm test
-npm run build    # static site in dist/
 ```
 
-## What is not real yet
+To work on the interface, run `npm run server` and `npm run dev` side by side.
+Without a Google key the app shows made-up sample restaurants.
 
-- **Restaurants and menus** are made up, in `src/data/restaurants.ts`. Real data
-  should come from a backend that returns the `Restaurant` type.
-- **Pickup and delivery orders** are saved on the device and not sent.
-- **Delivery apps** open at a search for the restaurant, with the order copied to
-  the clipboard. They offer no open way to fill a cart. The links are in
-  `partnerUrl` in `src/domain/state.ts`.
-- **Everything is stored in the browser.** There are no accounts or syncing.
+Phones only share their location with `https` sites, so put the server behind
+HTTPS before trying it on one.
+
+## How menus get in
+
+1. **Find.** `server/places.ts` asks Google Places for restaurants near a point.
+2. **Collect.** `server/sources.ts` starts at the restaurant's website and follows
+   the links that look like menus, up to 8 downloads. It obeys robots.txt and only
+   reaches public addresses. People can also add a photo, a PDF or a link.
+3. **Read.** `server/readMenu.ts` sends all of it to Claude in one request and gets
+   back dishes, prices and diet labels.
+4. **Check.** Dishes and quotes that are not in the page text are dropped. Photos
+   and PDFs can't be checked this way.
+5. **Keep.** `server/menus.ts` saves each menu in `data/menus`. Every month a
+   background job looks at the site again and only pays for a new reading if it
+   changed.
+
+A label counts as **stated** only if the restaurant says it. The AI may add
+"probably vegan" or "probably vegetarian" from the ingredients. Those stay out of
+results until someone asks for them. It may not guess organic, soy-free, grass-fed
+milk, gluten-free or nut-free.
+
+## Before real customers
+
+- **Cost:** reading a new menu costs money, and anyone who can open the server can
+  trigger it. `MENU_READS_PER_DAY` caps the total. There is no limit per person yet.
+- **Storage:** `data/menus` needs a disk that survives restarts.
+- **Google's terms:** only place IDs may be stored, so names, hours and phone
+  numbers are fetched on every search and their source is credited in the app.
+- **Orders:** the app copies the order and calls the restaurant, or opens its site
+  or a delivery app. Nothing places the order for you. Delivery apps offer no open
+  way to fill a cart, and we can't tell which restaurants are on them.
+- **Accounts:** none yet. Orders, blocks and menus people add stay in their browser.
 
 ## Layout
 
-- `src/domain`: hours, search, orders and saved state, with no UI. Tests are here.
-- `src/data`: sample restaurants.
+- `server`: Google, menu reading and storage.
+- `src/domain`: hours, search, orders and regions, with no UI.
+- `src/data`: calls to the server, and the sample restaurants.
 - `src/ui`: React screens and styles.

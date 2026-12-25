@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { restaurants } from '../data/restaurants';
 import type { ScreenProps } from './shared';
 
-export function Blocked({ state, dispatch }: ScreenProps) {
+export function Blocked({ state, dispatch, data }: ScreenProps) {
   const entries = Object.entries(state.blocked).sort(([, a], [, b]) => b.at.localeCompare(a.at));
   return (
     <div className="page">
@@ -12,7 +11,7 @@ export function Blocked({ state, dispatch }: ScreenProps) {
       ) : (
         <ul className="lines">
           {entries.map(([id, block]) => {
-            const name = restaurants.find((r) => r.id === id)?.name ?? 'Restaurant no longer listed';
+            const name = data.restaurants.find((r) => r.id === id)?.name ?? block.name ?? 'Restaurant no longer listed';
             return (
               <li key={id}>
                 <span><strong>{name}</strong>{block.reason && <span className="muted"><br />{block.reason}</span>}</span>
@@ -47,7 +46,7 @@ export function BlockDialog({ name, onClose, onBlock }: { name: string; onClose:
           </select>
         </label>
         <div className="row">
-          <button type="submit" className="button">Block</button>
+          <button type="submit" className="button danger">Block</button>
           <button type="button" className="quiet" onClick={onClose}>Cancel</button>
         </div>
       </form>

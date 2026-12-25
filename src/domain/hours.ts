@@ -1,7 +1,9 @@
-import type { OpeningHours } from './types';
+import type { OpeningHours, Restaurant } from './types';
 
 export interface OpenStatus {
   open: boolean;
+  /** Nobody lists the hours, so `open` is only a guess of false. */
+  unknown?: true;
   /** When the current opening ends. Absent if closed, or if it never closes. */
   closesAt?: Date;
   /** When it next opens. Absent if open, or if it has no hours in the coming week. */
@@ -35,6 +37,15 @@ function intervals(hours: OpeningHours[][], now: Date): Interval[] {
     else joined.push({ ...next });
   }
   return joined;
+}
+
+/** The clock time where the restaurant is, as a local Date. */
+export function timeAt(r: Pick<Restaurant, 'utcOffsetMinutes'>, now: Date): Date {
+  return r.utcOffsetMinutes === undefined ? now : new Date(+now + (r.utcOffsetMinutes + now.getTimezoneOffset()) * 60_000);
+}
+
+export function restaurantStatus(r: Restaurant, now: Date): OpenStatus {
+  return r.hours ? openStatus(r.hours, timeAt(r, now)) : { open: false, unknown: true };
 }
 
 export function openStatus(hours: OpeningHours[][], now: Date): OpenStatus {

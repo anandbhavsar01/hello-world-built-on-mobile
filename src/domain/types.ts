@@ -47,9 +47,12 @@ export type Method = 'pickup' | 'delivery' | Partner;
 export interface Variant {
   id: string;
   label: string;
-  /** Cents. */
-  price: number;
+  /** Hundredths of the restaurant's currency. Null when the menu shows no price. */
+  price: number | null;
+  /** Labels the restaurant itself states. */
   diets: Diet[];
+  /** Labels the AI worked out from the ingredients. Never treated as stated. */
+  likely?: Diet[];
 }
 
 export interface MenuItem {
@@ -63,6 +66,17 @@ export interface MenuItem {
 /** "HH:MM" pairs. A closing time at or before the opening time runs past midnight. */
 export type OpeningHours = [open: string, close: string];
 
+/** What the AI got out of a restaurant's website, PDF or photo. */
+export interface ReadMenu {
+  items: MenuItem[];
+  currency?: string;
+  kitchen?: Kitchen;
+  kitchenNote?: string;
+  /** Pages the menu came from. Empty for photos. */
+  sources: string[];
+  readAt: string;
+}
+
 export interface Restaurant {
   id: string;
   name: string;
@@ -72,10 +86,33 @@ export interface Restaurant {
   miles: number;
   kitchen: Kitchen;
   kitchenNote?: string;
-  /** Indexed by weekday, Sunday first. */
-  hours: OpeningHours[][];
+  /** Indexed by weekday, Sunday first. Absent when nobody lists them. */
+  hours?: OpeningHours[][];
+  /** Set when the restaurant may be in another time zone than the phone. */
+  utcOffsetMinutes?: number;
   pickup: boolean;
-  delivery?: { fee: number; minimum: number };
+  /** Fee and minimum are absent when only the restaurant knows them. */
+  delivery?: { fee?: number; minimum?: number };
   partners: Partner[];
   menu: MenuItem[];
+  currency?: string;
+  /** Absent on sample restaurants. */
+  live?: {
+    menu: 'unread' | 'ready' | 'none';
+    menuSources: string[];
+    menuReadAt?: string;
+    website?: string;
+    mapsUrl?: string;
+  };
+}
+
+export function withMenu(r: Restaurant, menu: ReadMenu | null): Restaurant {
+  if (!menu?.items.length) return { ...r, live: { menuSources: [], ...r.live, menu: 'none' } };
+  return {
+    ...r,
+    menu: menu.items,
+    ...(menu.currency ? { currency: menu.currency } : {}),
+    ...(menu.kitchen ? { kitchen: menu.kitchen, kitchenNote: menu.kitchenNote } : {}),
+    live: { ...r.live, menu: 'ready', menuSources: menu.sources, menuReadAt: menu.readAt },
+  };
 }

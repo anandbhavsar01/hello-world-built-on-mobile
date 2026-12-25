@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { restaurants } from '../data/restaurants';
-import { openStatus, readyTimes } from './hours';
+import { openStatus, readyTimes, restaurantStatus } from './hours';
 import { combineMenus, search, type Filters } from './search';
 import { initialState, parseState, partnerUrl, priceCart, reduce } from './state';
-import type { OpeningHours } from './types';
+import type { Diet, MenuItem, OpeningHours, Variant } from './types';
 
 const daily = (...h: OpeningHours[]) => Array.from({ length: 7 }, () => h);
 // 2026-06-03 is a Wednesday.
@@ -89,7 +89,7 @@ describe('search', () => {
 
   it('sorts by the cheapest matching dish', () => {
     const prices = find({ sort: 'cheapest' }).map((p) => p.dishes[0]!.variants[0]!.price);
-    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    expect(prices).toEqual([...prices].sort((a, b) => a! - b!));
   });
 });
 
@@ -154,5 +154,34 @@ describe('orders and blocking', () => {
 
   it('escapes restaurant names in delivery app links', () => {
     expect(partnerUrl('ubereats', 'Salt & Lime')).toBe('https://www.ubereats.com/search?q=Salt%20%26%20Lime');
+  });
+});
+
+describe('live restaurants', () => {
+  const base = restaurants[0]!;
+  const filters = { ...initialState.filters, openNow: false };
+
+  it('uses the restaurant’s own clock when it is in another time zone', () => {
+    const noon = new Date(Date.UTC(2026, 5, 3, 12));
+    const r = { ...base, hours: daily(['09:00', '17:00']) };
+    expect(restaurantStatus({ ...r, utcOffsetMinutes: 0 }, noon).open).toBe(true);
+    expect(restaurantStatus({ ...r, utcOffsetMinutes: 9 * 60 }, noon).open).toBe(false);
+  });
+
+  it('treats unlisted hours as unknown, not open', () => {
+    const { hours: _, ...r } = base;
+    expect(restaurantStatus(r, wed(12))).toEqual({ open: false, unknown: true });
+  });
+
+  it('shows guessed labels only when asked, and lists dishes without a price last', () => {
+    const v = (price: number | null, diets: Diet[], likely: Diet[] = []) => [{ id: 'x', label: '', price, diets, likely }] as [Variant];
+    const menu: MenuItem[] = [
+      { id: 'a', name: 'Dal', description: '', course: 'plates', variants: v(null, ['vegan']) },
+      { id: 'b', name: 'Beans', description: '', course: 'plates', variants: v(500, [], ['vegan']) },
+    ];
+    const find = (includeLikely: boolean) =>
+      search([{ ...base, menu }], { ...filters, diets: ['vegetarian'], includeLikely, sort: 'cheapest' }, new Set(), wed(12)).flatMap((p) => p.dishes.map((d) => d.item.id));
+    expect(find(false)).toEqual(['a']);
+    expect(find(true)).toEqual(['b', 'a']);
   });
 });
