@@ -114,10 +114,12 @@ export function orderText(restaurant: Restaurant, cart: CartLine[]): string {
 
 /**
  * Delivery apps have no public way to fill a cart for someone, so this opens the
- * app's own search for the restaurant. Swap in exact store links once the data has them.
+ * restaurant's page there, or the app's search when we don't know that page.
  */
-export function partnerUrl(partner: Partner, restaurantName: string): string {
-  const q = encodeURIComponent(restaurantName);
+export function partnerUrl(partner: Partner, r: Pick<Restaurant, 'name' | 'partnerLinks'>): string {
+  const link = r.partnerLinks?.[partner];
+  if (link) return link;
+  const q = encodeURIComponent(r.name);
   switch (partner) {
     case 'doordash':
       return `https://www.doordash.com/search/store/${q}/`;

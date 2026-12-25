@@ -1,4 +1,6 @@
+import { regionAt } from '../src/domain/regions.ts';
 import type { OpeningHours, Restaurant } from '../src/domain/types.ts';
+import type { Site } from './restaurantStore.ts';
 
 /*
  * Google Places API (New). Google's terms only allow storing place IDs, so
@@ -104,8 +106,11 @@ export class Places {
     return place?.location ? { location: place.location, label: place.formattedAddress ?? place.displayName?.text ?? text } : undefined;
   }
 
-  async website(placeId: string): Promise<string | undefined> {
-    return (await this.#call<Place>(`places/${encodeURIComponent(placeId)}`, 'websiteUri')).websiteUri;
+  /** Where to read about a place. Has no website if we haven't launched there. */
+  async site(placeId: string): Promise<Site> {
+    const place = await this.#call<Place>(`places/${encodeURIComponent(placeId)}`, 'websiteUri,location');
+    const region = place.location && regionAt(place.location)?.name;
+    return region ? { region, ...(place.websiteUri ? { website: place.websiteUri } : {}) } : {};
   }
 }
 

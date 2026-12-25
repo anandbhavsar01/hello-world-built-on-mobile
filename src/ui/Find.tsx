@@ -3,7 +3,7 @@ import { combineMenus, search, withoutMenus, type Filters, type PlaceMatch } fro
 import { COURSES, DIETS, KITCHENS, PARTNERS, type Diet, type Kitchen } from '../domain/types';
 import { Location } from './Location';
 import { DishRow, Status, type ScreenProps } from './shared';
-import { time } from './format';
+import { miles, time } from './format';
 
 const PREVIEW = 3;
 /** Menus read without being asked after each search. Each new one costs money. */
@@ -86,7 +86,7 @@ export function Find({ state, dispatch, now, data }: ScreenProps) {
               <option value="any">Get it any way</option>
               <option value="pickup">Pickup</option>
               <option value="delivery">Restaurant delivers</option>
-              {!live && Object.entries(PARTNERS).map(([id, name]) => <option key={id} value={id}>On {name}</option>)}
+              {Object.entries(PARTNERS).map(([id, name]) => <option key={id} value={id}>On {name}</option>)}
             </select>
             <select id="sort" aria-label="Sort by" value={filters.sort} onChange={(e) => set({ sort: e.target.value as Filters['sort'] })}>
               <option value="nearest">Nearest first</option>
@@ -127,7 +127,7 @@ export function Find({ state, dispatch, now, data }: ScreenProps) {
                   key={`${place.restaurant.id} ${dish.item.id}`} restaurant={place.restaurant} dish={dish} state={state} dispatch={dispatch}
                   from={
                     <p className="from">
-                      <a href={`#place-${place.restaurant.id}`}>{place.restaurant.name}</a> <span className="muted">{place.restaurant.miles} mi</span>{' '}
+                      <a href={`#place-${place.restaurant.id}`}>{place.restaurant.name}</a> <span className="muted">{miles(place.restaurant)}</span>{' '}
                       <Status restaurant={place.restaurant} status={place.status} now={now} />
                     </p>
                   }
@@ -165,7 +165,7 @@ export function Find({ state, dispatch, now, data }: ScreenProps) {
               {missing.map(({ restaurant: r, status }) => (
                 <li key={r.id}>
                   <span>
-                    <a href={`#place-${r.id}`}>{r.name}</a> <span className="muted">{r.miles} mi</span> <Status restaurant={r} status={status} now={now} />
+                    <a href={`#place-${r.id}`}>{r.name}</a> <span className="muted">{miles(r)}</span> <Status restaurant={r} status={status} now={now} />
                     {data.readErrors[r.id] && <span className="muted"><br />{data.readErrors[r.id]}</span>}
                   </span>
                   {data.reading.has(r.id) ? <span className="muted">Reading</span>
@@ -197,7 +197,7 @@ function Place({ place, state, dispatch, now }: { place: PlaceMatch } & Pick<Scr
     <article className="place">
       <header>
         <h2><a href={`#place-${r.id}`}>{r.name}</a></h2>
-        <p><Status restaurant={r} status={status} now={now} /> <span className="muted">{r.cuisine}, {r.miles} mi away</span></p>
+        <p><Status restaurant={r} status={status} now={now} /> <span className="muted">{r.cuisine}, {miles(r)} away</span></p>
         {r.kitchen !== 'any' && <p className="kitchen">{KITCHENS[r.kitchen]} restaurant</p>}
       </header>
       <ul className="dishes">

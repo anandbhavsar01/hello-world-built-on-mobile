@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { ReadMenu } from '../src/domain/types.ts';
 import type { Downloader } from './download.ts';
 import type { MenuReader } from './readMenu.ts';
-import { collectSources, type Source } from './sources.ts';
+import { collectSources, type Collected, type Source } from './sources.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const RECHECK = 30 * DAY;
@@ -12,7 +12,14 @@ const RECHECK_AFTER_MISS = 3 * DAY; // The site was down, or had no menu we coul
 
 export class DailyLimitError extends Error {}
 
-export interface MenusOptions {
+/** What Google tells us about a place when we are about to read its site. */
+export interface Site {
+  website?: string;
+  region?: string;
+}
+export type FindSite = (placeId: string) => Promise<Site>;
+
+export interface StoreOptions {
   folder: string;
   readsPerDay: number;
   read: MenuReader;
@@ -20,26 +27,31 @@ export interface MenusOptions {
   now?: () => number;
 }
 
-/** One file per restaurant. It holds nothing from Google except the place ID in its name. */
-interface Saved {
-  menu: ReadMenu;
+/**
+ * One restaurant: its menu, name, phone, address, hours and delivery app pages.
+ * All of it comes from the restaurant's own site. Google's terms only let us keep
+ * the place ID, which names the file.
+ */
+export interface RestaurantRecord extends ReadMenu {
+  /** Name of our region it is in. */
+  region?: string;
   /** Of the pages the menu came from, to tell whether they changed. */
   fingerprint: string;
   checkAfter: number;
 }
 
 /**
- * Every restaurant's menu, read once and then kept. Menus are served from disk
+ * Every restaurant we have read, kept for good. Records are served from disk
  * however old they are, and `refreshDue` brings them up to date in the background.
  */
-export class Menus {
-  readonly #options: MenusOptions;
+export class RestaurantStore {
+  readonly #options: StoreOptions;
   readonly #now: () => number;
-  readonly #running = new Map<string, Promise<ReadMenu>>();
+  readonly #running = new Map<string, Promise<RestaurantRecord>>();
   #refreshing = false;
   #day = -1;
   #reads = 0;
-  constructor(options: MenusOptions) {
+  constructor(options: StoreOptions) {
     this.#options = options;
     this.#now = options.now ?? Date.now;
   }
@@ -49,69 +61,70 @@ export class Menus {
   }
 
   #file(placeId: string): string {
-    if (!Menus.validId(placeId)) throw new Error('Bad place ID');
+    if (!RestaurantStore.validId(placeId)) throw new Error('Bad place ID');
     return join(this.#options.folder, `${placeId}.json`);
   }
 
-  async #load(placeId: string): Promise<Saved | undefined> {
+  /** The saved record, which has no items if the restaurant's site had no menu. */
+  async saved(placeId: string): Promise<RestaurantRecord | undefined> {
     try {
-      return JSON.parse(await readFile(this.#file(placeId), 'utf8')) as Saved;
+      return JSON.parse(await readFile(this.#file(placeId), 'utf8')) as RestaurantRecord;
     } catch {
       return undefined; // Not read yet.
     }
   }
 
-  async #save(placeId: string, saved: Saved): Promise<void> {
+  async #save(placeId: string, record: RestaurantRecord): Promise<void> {
     await mkdir(this.#options.folder, { recursive: true });
     const file = this.#file(placeId);
-    await writeFile(`${file}.new`, JSON.stringify(saved));
-    await rename(`${file}.new`, file); // Never leaves half a menu behind.
+    await writeFile(`${file}.new`, JSON.stringify(record));
+    await rename(`${file}.new`, file); // Never leaves half a record behind.
   }
 
-  /** The saved menu, which has no items if the restaurant's site had none. */
-  async saved(placeId: string): Promise<ReadMenu | undefined> {
-    return (await this.#load(placeId))?.menu;
-  }
-
-  /** The saved menu, or a first reading of the restaurant's site. */
-  async forPlace(placeId: string, website: () => Promise<string | undefined>): Promise<ReadMenu> {
-    return (await this.saved(placeId)) ?? this.#check(placeId, website);
+  /** The saved record, or a first reading of the restaurant's site. */
+  async get(placeId: string, findSite: FindSite): Promise<RestaurantRecord> {
+    return (await this.saved(placeId)) ?? this.#check(placeId, findSite);
   }
 
   /** Two people asking at once share one reading. */
-  #check(placeId: string, website: () => Promise<string | undefined>): Promise<ReadMenu> {
+  #check(placeId: string, findSite: FindSite): Promise<RestaurantRecord> {
     const running = this.#running.get(placeId);
     if (running) return running;
-    const work = this.#checkNow(placeId, website).finally(() => this.#running.delete(placeId));
+    const work = this.#checkNow(placeId, findSite).finally(() => this.#running.delete(placeId));
     this.#running.set(placeId, work);
     return work;
   }
 
-  async #checkNow(placeId: string, website: () => Promise<string | undefined>): Promise<ReadMenu> {
-    const old = await this.#load(placeId);
-    const url = await website();
-    const sources = url ? await collectSources(url, this.#options.createDownloader()) : [];
+  async #checkNow(placeId: string, findSite: FindSite): Promise<RestaurantRecord> {
+    const old = await this.saved(placeId);
+    const { website, region } = await findSite(placeId);
+    const { sources, partnerLinks }: Collected = website ? await collectSources(website, this.#options.createDownloader()) : { sources: [], partnerLinks: {} };
     const fingerprint = fingerprintOf(sources);
-    const readAt = new Date(this.#now()).toISOString();
 
-    let menu: ReadMenu;
-    if (old?.menu.items.length && fingerprint === old.fingerprint) menu = { ...old.menu, readAt }; // Same pages, so no need to pay again.
-    else menu = await this.fromSources(sources);
+    let read: ReadMenu;
+    if (old?.items.length && fingerprint === old.fingerprint) read = { ...old, readAt: new Date(this.#now()).toISOString() }; // Same pages, so no need to pay again.
+    else read = await this.fromSources(sources);
 
-    const found = menu.items.length > 0;
-    const next: Saved =
-      !found && old?.menu.items.length
+    const found = read.items.length > 0;
+    const next: RestaurantRecord =
+      !found && old?.items.length
         ? { ...old, checkAfter: this.#now() + RECHECK_AFTER_MISS } // Keep the menu we have over nothing.
-        : { menu, fingerprint, checkAfter: this.#now() + (found ? RECHECK : RECHECK_AFTER_MISS) };
+        : {
+            ...read,
+            profile: { ...read.profile, partnerLinks },
+            ...(region ? { region } : {}),
+            fingerprint,
+            checkAfter: this.#now() + (found ? RECHECK : RECHECK_AFTER_MISS),
+          };
     await this.#save(placeId, next);
-    return next.menu;
+    return next;
   }
 
   /**
-   * Checks every restaurant whose menu is due, one at a time. It stops at half the
+   * Checks every restaurant that is due, one at a time. It stops at half the
    * daily limit so people looking up new restaurants still can.
    */
-  async refreshDue(website: (placeId: string) => Promise<string | undefined>): Promise<{ checked: number; failed: number }> {
+  async refreshDue(findSite: FindSite): Promise<{ checked: number; failed: number }> {
     const result = { checked: 0, failed: 0 };
     if (this.#refreshing) return result;
     this.#refreshing = true;
@@ -121,14 +134,14 @@ export class Menus {
         if (!file.endsWith('.json')) continue;
         if (this.#readsToday() >= this.#options.readsPerDay / 2) break;
         const placeId = file.slice(0, -'.json'.length);
-        const saved = await this.#load(placeId);
+        const saved = await this.saved(placeId);
         if (!saved || saved.checkAfter > this.#now()) continue;
         try {
-          await this.#check(placeId, () => website(placeId));
+          await this.#check(placeId, findSite);
           result.checked++;
         } catch (error) {
           if (error instanceof DailyLimitError) break;
-          console.error(`Could not refresh the menu of ${placeId}:`, error);
+          console.error(`Could not refresh ${placeId}:`, error);
           await this.#save(placeId, { ...saved, checkAfter: this.#now() + RECHECK_AFTER_MISS });
           result.failed++;
         }
@@ -140,7 +153,9 @@ export class Menus {
   }
 
   async fromLink(url: string): Promise<ReadMenu> {
-    return this.fromSources(await collectSources(url, this.#options.createDownloader()));
+    const { sources, partnerLinks } = await collectSources(url, this.#options.createDownloader());
+    const read = await this.fromSources(sources);
+    return { ...read, profile: { ...read.profile, partnerLinks } };
   }
 
   async fromSources(sources: Source[]): Promise<ReadMenu> {

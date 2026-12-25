@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { loadState, reduce, storeState } from '../domain/state';
 import { BlockDialog, Blocked } from './Blocked';
 import { Find } from './Find';
@@ -55,7 +55,8 @@ export function App() {
   const [toast, setToast] = useState<{ id: string; name: string }>();
   const view = useHash();
   const now = useNow();
-  const data = useRestaurants();
+  const needed = useMemo(() => [...Object.keys(state.carts), ...(view.startsWith('place-') ? [view.slice('place-'.length)] : [])], [state.carts, view]);
+  const data = useRestaurants(needed);
   useScroll(view);
 
   useEffect(() => storeState(state), [state]);
@@ -66,7 +67,7 @@ export function App() {
   }, [toast]);
 
   const props: ScreenProps = { state, dispatch, now, data, askToBlock: setBlocking };
-  const place = view.startsWith('place-') ? data.restaurants.find((r) => `place-${r.id}` === view) : undefined;
+  const place = view.startsWith('place-') ? data.known.find((r) => `place-${r.id}` === view) : undefined;
   const inOrder = Object.entries(state.carts)
     .filter(([id]) => !(id in state.blocked))
     .reduce((n, [, lines]) => n + lines.reduce((m, l) => m + l.quantity, 0), 0);

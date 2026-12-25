@@ -9,14 +9,14 @@ import { dayAndTime, money, phoneLink } from './format';
 const isPartner = (m: Method): m is Partner => m in PARTNERS;
 
 export function Orders({ state, dispatch, now, data, askToBlock }: ScreenProps) {
-  const { restaurants } = data;
+  const { known: restaurants } = data;
   const open = restaurants.filter((r) => state.carts[r.id] && !(r.id in state.blocked));
   const elsewhere = Object.keys(state.carts).filter((id) => !(id in state.blocked) && !restaurants.some((r) => r.id === id)).length;
   return (
     <div className="page">
       <h1>Your order</h1>
       {open.length === 0 && elsewhere === 0 && <p className="empty">Nothing here yet. <a href="#find">Find something to eat</a> and add it.</p>}
-      {elsewhere > 0 && <p className="hint">{elsewhere === 1 ? 'One order is' : `${elsewhere} orders are`} from a place outside your current search. Search near it again to finish.</p>}
+      {elsewhere > 0 && <p className="hint">{elsewhere === 1 ? 'One order is' : `${elsewhere} orders are`} from a place we don’t have saved. Search near it again to finish.</p>}
       {open.length > 1 && (
         <p>
           {open.length} restaurants, {money(open.reduce((sum, r) => sum + priceCart(r, state.carts[r.id]!).subtotal, 0), open[0]!.currency)} of food in all. Each one makes
@@ -50,7 +50,7 @@ export function Orders({ state, dispatch, now, data, askToBlock }: ScreenProps) 
 }
 
 function Checkout({ restaurant: r, cart, dispatch, now }: { restaurant: Restaurant; cart: CartLine[] } & Pick<ScreenProps, 'dispatch' | 'now'>) {
-  const methods = (['pickup', 'delivery', ...Object.keys(PARTNERS)] as Method[]).filter((m) => offers(r, m));
+  const methods = (['pickup', 'delivery', ...Object.keys(PARTNERS)] as Method[]).filter((m) => (isPartner(m) ? r.partners.includes(m) : offers(r, m)));
   const [method, setMethod] = useState<Method>(methods[0]!);
   const [chosenTime, setChosenTime] = useState('');
   const [address, setAddress] = useState('');
@@ -60,7 +60,7 @@ function Checkout({ restaurant: r, cart, dispatch, now }: { restaurant: Restaura
   const cash = (n: number) => money(n, r.currency);
   // No restaurant takes orders straight from this app yet, so real ones are reached by phone or their own site.
   const handoff = isPartner(method)
-    ? { href: partnerUrl(method, r.name), label: `open ${methodName(method)}`, web: true }
+    ? { href: partnerUrl(method, r), label: `open ${methodName(method)}`, web: true }
     : r.live && (r.phone ? { href: phoneLink(r.phone), label: `call ${r.phone}`, web: false } : r.live.website ? { href: r.live.website, label: 'open their website', web: true } : undefined);
   const times = readyTimes(r.hours ?? [], timeAt(r, now));
   // A chosen time can pass while the page is open; fall back to the earliest one left.
@@ -130,7 +130,7 @@ function Checkout({ restaurant: r, cart, dispatch, now }: { restaurant: Restaura
         <>
           {isPartner(method) ? (
             <p>
-              {r.live && `We can’t tell if ${r.name} is on ${methodName(method)}, so check there. `}
+              {r.live && !r.partnerLinks?.[method] && `We can’t tell if ${r.name} is on ${methodName(method)}, so check there. `}
               {methodName(method)} takes the order and payment. Its prices and fees can differ from the {cash(subtotal)} here.
             </p>
           ) : (

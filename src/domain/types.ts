@@ -66,8 +66,19 @@ export interface MenuItem {
 /** "HH:MM" pairs. A closing time at or before the opening time runs past midnight. */
 export type OpeningHours = [open: string, close: string];
 
+/** Facts a restaurant publishes about itself. Ours to store, unlike Google's. */
+export interface Profile {
+  name?: string;
+  phone?: string;
+  address?: string;
+  hours?: OpeningHours[][];
+  /** Its own pages on delivery apps, found as links on its site. */
+  partnerLinks?: Partial<Record<Partner, string>>;
+}
+
 /** What the AI got out of a restaurant's website, PDF or photo. */
 export interface ReadMenu {
+  profile?: Profile;
   items: MenuItem[];
   currency?: string;
   kitchen?: Kitchen;
@@ -83,7 +94,8 @@ export interface Restaurant {
   cuisine: string;
   address: string;
   phone: string;
-  miles: number;
+  /** Absent when it was looked up by ID rather than found near someone. */
+  miles?: number;
   kitchen: Kitchen;
   kitchenNote?: string;
   /** Indexed by weekday, Sunday first. Absent when nobody lists them. */
@@ -94,6 +106,7 @@ export interface Restaurant {
   /** Fee and minimum are absent when only the restaurant knows them. */
   delivery?: { fee?: number; minimum?: number };
   partners: Partner[];
+  partnerLinks?: Partial<Record<Partner, string>>;
   menu: MenuItem[];
   currency?: string;
   /** Absent on sample restaurants. */
@@ -107,6 +120,11 @@ export interface Restaurant {
 }
 
 export function withMenu(r: Restaurant, menu: ReadMenu | null): Restaurant {
+  if (menu?.profile) {
+    // Google's answer is from today and knows about holidays, so the site only fills gaps.
+    const { phone, address, hours, partnerLinks } = menu.profile;
+    r = { ...r, phone: r.phone || (phone ?? ''), address: r.address || (address ?? ''), ...((r.hours ?? hours) ? { hours: r.hours ?? hours } : {}), ...(partnerLinks ? { partnerLinks } : {}) };
+  }
   if (!menu?.items.length) return { ...r, live: { menuSources: [], ...r.live, menu: 'none' } };
   return {
     ...r,

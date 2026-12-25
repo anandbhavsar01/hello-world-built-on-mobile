@@ -6,6 +6,8 @@ export const money = (hundredths: number, currency = 'USD') =>
 /** Phone links may only hold digits and a leading plus. */
 export const phoneLink = (phone: string) => `tel:${phone.replace(/(?!^\+)\D/g, '')}`;
 
+export const miles = (r: { miles?: number }) => (r.miles === undefined ? '' : `${r.miles} mi`);
+
 export const time = (d: Date) => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 export function dayAndTime(d: Date, now: Date): string {

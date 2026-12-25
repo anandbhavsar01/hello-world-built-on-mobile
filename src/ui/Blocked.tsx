@@ -11,7 +11,7 @@ export function Blocked({ state, dispatch, data }: ScreenProps) {
       ) : (
         <ul className="lines">
           {entries.map(([id, block]) => {
-            const name = data.restaurants.find((r) => r.id === id)?.name ?? block.name ?? 'Restaurant no longer listed';
+            const name = data.known.find((r) => r.id === id)?.name ?? block.name ?? 'Restaurant no longer listed';
             return (
               <li key={id}>
                 <span><strong>{name}</strong>{block.reason && <span className="muted"><br />{block.reason}</span>}</span>

@@ -40,12 +40,13 @@ HTTPS before trying it on one.
    the links that look like menus, up to 8 downloads. It obeys robots.txt and only
    reaches public addresses. People can also add a photo, a PDF or a link.
 3. **Read.** `server/readMenu.ts` sends all of it to Claude in one request and gets
-   back dishes, prices and diet labels.
+   back dishes, prices, diet labels, phone, address and hours.
 4. **Check.** Dishes and quotes that are not in the page text are dropped. Photos
    and PDFs can't be checked this way.
-5. **Keep.** `server/menus.ts` saves each menu in `data/menus`. Every month a
-   background job looks at the site again and only pays for a new reading if it
-   changed.
+5. **Keep.** `server/restaurantStore.ts` saves a record per restaurant in
+   `data/restaurants`: menu, name, phone, address, hours and links to its DoorDash,
+   Uber Eats or Grubhub page. Every month a background job looks at the site again
+   and only pays for a new reading if it changed.
 
 A label counts as **stated** only if the restaurant says it. The AI may add
 "probably vegan" or "probably vegetarian" from the ingredients. Those stay out of
@@ -56,12 +57,13 @@ milk, gluten-free or nut-free.
 
 - **Cost:** reading a new menu costs money, and anyone who can open the server can
   trigger it. `MENU_READS_PER_DAY` caps the total. There is no limit per person yet.
-- **Storage:** `data/menus` needs a disk that survives restarts.
-- **Google's terms:** only place IDs may be stored, so names, hours and phone
-  numbers are fetched on every search and their source is credited in the app.
+- **Storage:** `data/restaurants` needs a disk that survives restarts.
+- **Google's terms:** of what Google returns, only place IDs may be stored. Saved
+  records hold only what the restaurant's own site says. Searches still show
+  Google's hours first, because they include holidays.
 - **Orders:** the app copies the order and calls the restaurant, or opens its site
   or a delivery app. Nothing places the order for you. Delivery apps offer no open
-  way to fill a cart, and we can't tell which restaurants are on them.
+  way to fill a cart. We only know a restaurant is on one if its site links there.
 - **Accounts:** none yet. Orders, blocks and menus people add stay in their browser.
 
 ## Layout

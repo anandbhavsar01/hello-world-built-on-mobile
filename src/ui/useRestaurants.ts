@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { findRestaurants, isLive, readFiles, readLink, readMenuOf, type Near } from '../data/api';
+import { findRestaurants, isLive, readFiles, readLink, readMenuOf, savedRestaurants, type Near } from '../data/api';
 import { restaurants as samples } from '../data/restaurants';
 import { withMenu, type ReadMenu, type Restaurant } from '../domain/types';
 
 export interface RestaurantData {
   mode: 'starting' | 'sample' | 'live';
+  /** The places in the current search. */
   restaurants: Restaurant[];
+  /** Those, plus ones needed for an order or a link that are somewhere else. */
+  known: Restaurant[];
   /** Where the results are for, once a search has worked. */
   place?: string;
   busy: boolean;
@@ -41,7 +44,8 @@ function store(key: string, value: unknown) {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
-export function useRestaurants(): RestaurantData {
+/** `needed` are restaurants to have at hand even when they are outside the search. */
+export function useRestaurants(needed: string[]): RestaurantData {
   const [mode, setMode] = useState<RestaurantData['mode']>('starting');
   const [found, setFound] = useState<Restaurant[]>([]);
   const [near, setNear] = useState<{ latitude: number; longitude: number }>();
@@ -50,7 +54,20 @@ export function useRestaurants(): RestaurantData {
   const [error, setError] = useState<string>();
   const [reading, setReading] = useState<ReadonlySet<string>>(new Set());
   const [readErrors, setReadErrors] = useState<Record<string, string>>({});
+  const [elsewhere, setElsewhere] = useState<Restaurant[]>([]);
+  const lookedUp = useRef(new Set<string>());
   const latest = useRef(0);
+
+  useEffect(() => {
+    if (mode !== 'live') return;
+    const ids = needed.filter((id) => !lookedUp.current.has(id));
+    if (!ids.length) return;
+    for (const id of ids) lookedUp.current.add(id);
+    savedRestaurants(ids).then(
+      (more) => setElsewhere((all) => [...all, ...more]),
+      () => ids.forEach((id) => lookedUp.current.delete(id)), // Try again when something next changes.
+    );
+  }, [mode, needed]);
 
   const search = useCallback(async (where: Near, query = '') => {
     const turn = ++latest.current;
@@ -129,6 +146,7 @@ export function useRestaurants(): RestaurantData {
   return {
     mode,
     restaurants: mode === 'sample' ? samples : found,
+    known: mode === 'sample' ? samples : [...found, ...elsewhere.filter((r) => !found.some((f) => f.id === r.id))],
     ...(place ? { place } : {}),
     busy,
     ...(error ? { error } : {}),

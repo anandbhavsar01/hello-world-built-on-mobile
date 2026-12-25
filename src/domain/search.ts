@@ -44,7 +44,8 @@ const KITCHEN_ORDER = Object.keys(KITCHENS) as Kitchen[];
 export function offers(r: Restaurant, method: Method): boolean {
   if (method === 'pickup') return r.pickup;
   if (method === 'delivery') return r.delivery !== undefined;
-  return r.partners.includes(method);
+  // For real restaurants, only a link on their own site proves they are on an app.
+  return r.live ? r.partnerLinks?.[method] !== undefined : r.partners.includes(method);
 }
 
 /** Everything about a place except its dishes: blocked, open, kitchen and how to get it. */
@@ -63,7 +64,11 @@ export function withoutMenus(restaurants: Restaurant[], filters: Filters, blocke
     .map((restaurant) => ({ restaurant, status: restaurantStatus(restaurant, now) }))
     // The menu may be what tells us how vegan the kitchen is, so that filter waits for it.
     .filter(({ restaurant: r, status }) => !r.menu.length && placeFits(r, status, { ...filters, kitchen: 'any' }, blocked))
-    .sort((a, b) => a.restaurant.miles - b.restaurant.miles);
+    .sort(nearest);
+}
+
+function nearest(a: { restaurant: Restaurant }, b: { restaurant: Restaurant }): number {
+  return (a.restaurant.miles ?? Infinity) - (b.restaurant.miles ?? Infinity) || 0;
 }
 
 /** Lower-case words without accents or a plural "s", so "jalapenos" finds "Jalapeño". */
@@ -104,7 +109,6 @@ export function search(restaurants: Restaurant[], filters: Filters, blocked: Rea
     places.push({ restaurant, status, dishes });
   }
 
-  const nearest = (a: PlaceMatch, b: PlaceMatch) => a.restaurant.miles - b.restaurant.miles;
   return places.sort((a, b) =>
     filters.sort === 'cheapest' ? byPrice(a.dishes[0]!, b.dishes[0]!) || nearest(a, b) : nearest(a, b),
   );

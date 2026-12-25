@@ -1,16 +1,16 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import Anthropic from '@anthropic-ai/sdk';
-import { regionAt, regionNames } from '../src/domain/regions.ts';
-import { withMenu } from '../src/domain/types.ts';
+import { REGIONS, regionAt, regionNames, utcOffset } from '../src/domain/regions.ts';
+import { withMenu, type Restaurant } from '../src/domain/types.ts';
 import { webUrl } from './download.ts';
-import { DailyLimitError, Menus } from './menus.ts';
 import { PlacesError, type Places } from './places.ts';
+import { DailyLimitError, RestaurantStore, type RestaurantRecord } from './restaurantStore.ts';
 import { isImageType, type Source } from './sources.ts';
 
 const MAX_FILES = 8;
 
-export function createApp({ places, menus }: { places?: Places; menus: Menus }): Hono {
+export function createApp({ places, store }: { places?: Places; store: RestaurantStore }): Hono {
   const app = new Hono();
   const problem = (message: string) => ({ error: message });
 
@@ -44,19 +44,26 @@ export function createApp({ places, menus }: { places?: Places; menus: Menus }):
     const found = await places.restaurants(origin, query);
     const restaurants = await Promise.all(
       found.map(async (r) => {
-        const menu = Menus.validId(r.id) ? await menus.saved(r.id) : undefined;
+        const menu = RestaurantStore.validId(r.id) ? await store.saved(r.id) : undefined;
         return menu ? withMenu(r, menu) : r;
       }),
     );
     return c.json({ origin, label, restaurants });
   });
 
+  // Restaurants from our own records, for orders and links to places outside the current search.
+  app.get('/api/saved', async (c) => {
+    const ids = [...new Set((c.req.query('ids') ?? '').split(','))].filter(RestaurantStore.validId).slice(0, 50);
+    const records = await Promise.all(ids.map(async (id) => ({ id, record: await store.saved(id) })));
+    return c.json({ restaurants: records.flatMap(({ id, record }) => (record?.profile?.name ? [fromRecord(id, record.profile.name, record)] : [])) });
+  });
+
   // The site comes from Google, not from the caller, because everyone shares the saved result.
   app.post('/api/restaurants/:id/menu', async (c) => {
     const id = c.req.param('id');
     if (!places) return c.json(problem('This server has no Google key.'), 503);
-    if (!Menus.validId(id)) return c.json(problem('Unknown restaurant.'), 400);
-    return c.json(await menus.forPlace(id, () => places.website(id)));
+    if (!RestaurantStore.validId(id)) return c.json(problem('Unknown restaurant.'), 400);
+    return c.json(await store.get(id, (place) => places.site(place)));
   });
 
   // Menus people add themselves go back to them only, and are not saved for others.
@@ -66,7 +73,7 @@ export function createApp({ places, menus }: { places?: Places; menus: Menus }):
     if (typeof link === 'string' && link.trim()) {
       const url = webUrl(/^https?:\/\//i.test(link.trim()) ? link.trim() : `https://${link.trim()}`);
       if (!url) return c.json(problem('That is not a web address.'), 400);
-      return c.json(await menus.fromLink(url.href));
+      return c.json(await store.fromLink(url.href));
     }
     const files = (form?.getAll('file') ?? []).filter((f) => f instanceof File);
     if (!files.length || files.length > MAX_FILES) return c.json(problem(`Send a link, or 1 to ${MAX_FILES} photos or PDFs.`), 400);
@@ -77,8 +84,18 @@ export function createApp({ places, menus }: { places?: Places; menus: Menus }):
       else if (file.type === 'application/pdf') sources.push({ kind: 'pdf', url: '', data });
       else return c.json(problem('Only photos (JPEG, PNG, WebP, GIF) and PDFs work.'), 415);
     }
-    return c.json(await menus.fromSources(sources));
+    return c.json(await store.fromSources(sources));
   });
 
   return app;
+}
+
+function fromRecord(id: string, name: string, record: RestaurantRecord): Restaurant {
+  const region = REGIONS.find((r) => r.name === record.region);
+  const blank: Restaurant = {
+    id, name, cuisine: 'Restaurant', address: '', phone: '', kitchen: 'any', pickup: true, partners: ['doordash', 'ubereats', 'grubhub'], menu: [],
+    ...(region ? { utcOffsetMinutes: utcOffset(region.timeZone, new Date()) } : {}),
+    live: { menu: 'none', menuSources: [], ...(record.sources[0] ? { website: new URL(record.sources[0]).origin } : {}) },
+  };
+  return withMenu(blank, record);
 }

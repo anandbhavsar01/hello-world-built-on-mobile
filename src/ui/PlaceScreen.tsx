@@ -11,7 +11,6 @@ const METHODS: Method[] = ['pickup', 'delivery', 'doordash', 'ubereats', 'grubhu
 export function PlaceScreen({ restaurant: r, state, dispatch, now, data, askToBlock }: { restaurant: Restaurant } & ScreenProps) {
   const { live } = r;
   const reading = data.reading.has(r.id);
-  const listed = live ? METHODS.filter((m) => m === 'pickup' || m === 'delivery') : METHODS;
   const isBlocked = r.id in state.blocked;
   const matching = r.menu.flatMap((i) => dishMatch(i, state.filters) ?? []);
   // What the filters leave out, choice by choice, so nothing on the menu goes missing.
@@ -28,7 +27,7 @@ export function PlaceScreen({ restaurant: r, state, dispatch, now, data, askToBl
       <a className="back" href="#find">Back to search</a>
       <header className="place-head">
         <h1>{r.name}</h1>
-        <p><Status restaurant={r} status={restaurantStatus(r, now)} now={now} /> <span className="muted">{r.cuisine}, {r.miles} mi away</span></p>
+        <p><Status restaurant={r} status={restaurantStatus(r, now)} now={now} /> <span className="muted">{r.cuisine}{r.miles !== undefined && `, ${r.miles} mi away`}</span></p>
         <p>{r.address}{r.phone && <>. <a href={phoneLink(r.phone)}>{r.phone}</a></>}</p>
         {live && (
           <p className="row">
@@ -36,7 +35,7 @@ export function PlaceScreen({ restaurant: r, state, dispatch, now, data, askToBl
             {live.mapsUrl && <a href={live.mapsUrl} target="_blank" rel="noopener noreferrer">Google Maps</a>}
           </p>
         )}
-        <p>Order by {new Intl.ListFormat('en', { type: 'disjunction' }).format(listed.filter((m) => offers(r, m)).map((m) => (m === 'pickup' || m === 'delivery' ? methodName(m).toLowerCase() : methodName(m))))}.</p>
+        <p>Order by {new Intl.ListFormat('en', { type: 'disjunction' }).format(METHODS.filter((m) => offers(r, m)).map((m) => (m === 'pickup' || m === 'delivery' ? methodName(m).toLowerCase() : methodName(m))))}.</p>
         {r.kitchen !== 'any' && <p className="kitchen">{KITCHENS[r.kitchen]} restaurant. {r.kitchenNote}</p>}
         {isBlocked ? (
           <p className="hint">You blocked this restaurant, so it stays out of your searches. <button type="button" className="quiet" onClick={() => dispatch({ type: 'unblock', restaurantId: r.id })}>Unblock</button></p>

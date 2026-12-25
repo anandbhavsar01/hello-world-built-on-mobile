@@ -153,7 +153,9 @@ describe('orders and blocking', () => {
   });
 
   it('escapes restaurant names in delivery app links', () => {
-    expect(partnerUrl('ubereats', 'Salt & Lime')).toBe('https://www.ubereats.com/search?q=Salt%20%26%20Lime');
+    expect(partnerUrl('ubereats', { name: 'Salt & Lime' })).toBe('https://www.ubereats.com/search?q=Salt%20%26%20Lime');
+    const partnerLinks = { doordash: 'https://www.doordash.com/store/1/' };
+    expect(partnerUrl('doordash', { name: 'Salt & Lime', partnerLinks })).toBe(partnerLinks.doordash);
   });
 });
 
