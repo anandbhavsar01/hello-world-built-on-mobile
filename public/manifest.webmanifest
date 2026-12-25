@@ -1,0 +1,5 @@
+{
+  "name": "Food Finder", "short_name": "Food Finder", "start_url": "./", "display": "standalone",
+  "background_color": "#ffffff", "theme_color": "#ffd23f",
+  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
