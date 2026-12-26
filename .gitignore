@@ -2,4 +2,5 @@ node_modules
 dist
 dist-single
 data
-.env
+.env*
+!.env.example

@@ -7,7 +7,10 @@ import { Places } from './places.ts';
 import { createMenuReader } from './readMenu.ts';
 import { RestaurantStore } from './restaurantStore.ts';
 
-const googleKey = process.env.GOOGLE_MAPS_API_KEY;
+// A line left empty in .env arrives as an empty key, which would hide a saved sign-in.
+if (!process.env.ANTHROPIC_API_KEY?.trim()) delete process.env.ANTHROPIC_API_KEY;
+
+const googleKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
 const readsPerDay = Number(process.env.MENU_READS_PER_DAY || 50);
 if (!Number.isFinite(readsPerDay)) throw new Error('MENU_READS_PER_DAY must be a number');
 if (!googleKey) console.warn('GOOGLE_MAPS_API_KEY is not set, so the app will show sample restaurants. See .env.example.');

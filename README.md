@@ -21,7 +21,7 @@ build an order from as many places as you like. Built for phones first.
 
 ```sh
 npm install
-cp .env.example .env    # add your Google key
+cp .env.example .env    # add your keys; the file says where to get them
 ant auth login          # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 npm start               # builds, then serves http://localhost:8787
 npm test
